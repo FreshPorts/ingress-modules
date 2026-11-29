@@ -116,9 +116,12 @@ You recently made this commit, which FreshPorts had trouble processing:
 
 Commit : $FreshPorts::CommitterOptIn::CommitMessageID\n";
 
-	# git uses log
-	# svn uses email message subject
-	if (defined($FreshPorts::CommitterOptIn::CommitMessageSubject)) {
+	# Show the commit's subject: for git, the first line of the commit
+	# message (the Subject attribute of the COMMIT element in the XML);
+	# for svn, the subject of the commit email.  If there is none, show
+	# the log message instead, so the mail never has an empty Subject line.
+	# CommitMessageSubject starts as '', so test for empty, not defined().
+	if ($FreshPorts::CommitterOptIn::CommitMessageSubject ne '') {
 		$Body .= "Subject: $FreshPorts::CommitterOptIn::CommitMessageSubject\n";
 	} else {
 		$Body .= "Log    : $FreshPorts::CommitterOptIn::CommitMessageLog\n";
