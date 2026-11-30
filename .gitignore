@@ -1,5 +1,6 @@
-# Local copies made from config.pm.sample and status.pm.sample
+# Local copies made from config.pm.sample, config_secrets.pm.sample and status.pm.sample
 /config.pm
+/config_secrets.pm
 /status.pm
 
 /Verify/

@@ -1,180 +1,60 @@
 #
 # Copyright (c) 2001-2026 Dan Langille
 #
+# Settings for this host. Copy to config.pm in this directory, or keep
+# the real file elsewhere and symlink it here.
+#
+# Set only what differs from config_defaults.pm; every other setting, and
+# every setting added in a later release, comes from there. Any setting
+# in config_defaults.pm can be set here. Anything built from another
+# value, such as the signal files under BaseDir, follows what you set here.
+#
+# Keep the require at the bottom: the defaults must load after these values.
+#
+# Database passwords do not go here; see config_secrets.pm.sample.  With
+# them out, this file can be world-readable.
+#
 
 package FreshPorts::Config;
 
-# for https://github.com/FreshPorts/freshports/issues/455
+# use utf8 applies only to the file it is in: it tells Perl this file's
+# own text is UTF-8.  config_defaults.pm has its own copy, which does not
+# cover this file.  Keep it, so any non-ASCII value set here (a name in an
+# email address, for example) is read as characters, not raw bytes.
+# See https://github.com/FreshPorts/freshports/issues/455
 use utf8;
 
-use Cwd;
-
-#
-# This section contains local settings.  Change them to suit your environment.
-#
-
-# This configuration file is mostly for perl code, but where are our scripts
-# etc?
-$FreshPorts::Config::ScriptDir                  = '/usr/local/libexec/freshports';
-
 # if set to non-zero, report-notification.pl report-security-notice.pl report-new-ports.pl will not send email
-#
 $FreshPorts::Config::ReportDebugging           = 1;
 
 # this must have a trailing /
 $FreshPorts::Config::FreshPortsURL             = 'https://example.freshports.org/';
 
-$FreshPorts::Config::TimeAdjust                = '-10800 seconds';
-
 # Values as found at https://www.postgresql.org/docs/current/static/libpq-ssl.html
-# Possible values: disable allow prefer require verify-ca verify-ca
-$FreshPorts::Config::ssl_mode                   = 'require';
-$FreshPorts::Config::host                       = '';
-$FreshPorts::Config::dbname                     = 'freshports.org';
+# Possible values: disable allow prefer require verify-ca verify-full
+$FreshPorts::Config::ssl_mode                  = 'require';
+$FreshPorts::Config::host                      = '';
+$FreshPorts::Config::dbname                    = 'freshports.org';
 
 # there are different users for different purposes
 
 # the first user we created...
-$FreshPorts::Config::user                       = 'commits';
-$FreshPorts::Config::password                   = '';
+$FreshPorts::Config::user                      = 'commits';
 
 # For the fp-listen daemon
-$FreshPorts::Config::user_listening             = 'listening';
-$FreshPorts::Config::password_listening         = '';
+$FreshPorts::Config::user_listening            = 'listening';
 
 # For readonly connections
-$FreshPorts::Config::user_readonly              = 'reading';
-$FreshPorts::Config::password_readonly          = '';
+$FreshPorts::Config::user_readonly             = 'reading';
 
-$FreshPorts::Config::BaseDir                    = '/var/db/freshports';
-$FreshPorts::Config::BaseDirIngress             = '/var/db/ingress';
-
-$FreshPorts::Config::mkdir_pkg                  = 0;
-
-$FreshPorts::Config::QueueBaseDir               = $FreshPorts::Config::BaseDir . '/message-queues';
-
-#
-# where on disk is the repo directory? This is a ports tree directory.
-#
-$FreshPorts::Config::PortsDir                   = '/usr/ports';
-
-# various repo names that we follow
-$FreshPorts::Config::Repo_DOC             = 'doc';
-$FreshPorts::Config::Repo_PORTS           = 'ports';
-$FreshPorts::Config::Repo_PORTS_QUARTERLY = 'ports-quarterly';
-$FreshPorts::Config::Repo_SRC             = 'src';
-
-# the database file name root prefix for each repo.
-# these are internal to the FreshPorts database.
-$FreshPorts::Config::DB_Root_Prefix_DOC             = '/doc';
-$FreshPorts::Config::DB_Root_Prefix_PORTS           = '/ports';
-$FreshPorts::Config::DB_Root_Prefix_PORTS_QUARTERLY = '/ports'; # this matches DB_Root_Prefix_PORTS because 'branches/2020Q3' (for example) will be appended
-$FreshPorts::Config::DB_Root_Prefix_SRC             = '/base';
-
-#
-# where in the tree are ports?
-#
-$FreshPorts::Config::ports_prefix               = 'ports';
-
-$FreshPorts::Config::DailySummaryDir            = $FreshPorts::Config::BaseDir . "/cache/daily"; # no trailing /
-$FreshPorts::Config::HourlySummaryDir           = $FreshPorts::Config::BaseDir . "/cache/html";
-
-$FreshPorts::Config::CommitterNotify            = 0;    # Should we notify committers of problems?
-$FreshPorts::Config::NotifyAdmin                = 1;    # Notify me
-
-#
-# where do we log, unlikely to need changing
-#
-$FreshPorts::Config::LogDir                     = '/var/log/freshports';
-$FreshPorts::Config::LogJobsWaiting             = $FreshPorts::Config::LogDir . '/jobs_waiting.log';
-
-#
-# Change only above. Do not change below.
-#
-
-#
-# ensure we have the real path names here...
-# otherwise we'll have trouble with determining relative pathnames
-#
-$FreshPorts::Config::ScriptDir                           = Cwd::abs_path($FreshPorts::Config::ScriptDir);
-
-#
 # FreshPorts::Config::email_server must be a hostname, not an IP address, otherwise TLS verification
 # of the certificate will fail.  re https://news.freshports.org/2019/01/27/mail-sending-failures/
 #
-$FreshPorts::Config::email_server                        = '127.1.0.202';
-$FreshPorts::Config::email_port                          = 25;
+$FreshPorts::Config::email_server              = '127.1.0.202';
+$FreshPorts::Config::email_port                = 25;
 
-$FreshPorts::Config::SystemOwnerEmail                    = 'dan@langille.org';
+$FreshPorts::Config::SystemOwnerEmail          = 'dan@langille.org';
 
-# ingress signals
-$FreshPorts::Config::CheckGit                    = $FreshPorts::Config::BaseDirIngress . '/signals/check_git';
-
-# freshports signals
-$FreshPorts::Config::CheckPortsCategoriesFlag   = $FreshPorts::Config::BaseDir . '/signals/check_port_categories';
-$FreshPorts::Config::JobWaiting                 = $FreshPorts::Config::BaseDir . '/signals/job_waiting';
-$FreshPorts::Config::MovedFileFlag              = $FreshPorts::Config::BaseDir . '/signals/refresh_moved';
-$FreshPorts::Config::NewReposReadyForImport     = $FreshPorts::Config::BaseDir . '/signals/new_repo_ready_for_import';
-$FreshPorts::Config::Offline                    = $FreshPorts::Config::BaseDir . '/signals/OFFLINE';
-$FreshPorts::Config::RefreshFromIndexFlag       = $FreshPorts::Config::BaseDir . '/signals/refresh_from_index';
-$FreshPorts::Config::TestMasterPortFlag         = $FreshPorts::Config::BaseDir . '/signals/test_master_port';
-$FreshPorts::Config::UpdatingFileFlag           = $FreshPorts::Config::BaseDir . '/signals/refresh_updating';
-$FreshPorts::Config::VuXMLFileFlag              = $FreshPorts::Config::BaseDir . '/signals/vuxml';
-
-# number of files in the ports tree
-$FreshPorts::Config::PortsTreeCount             = $FreshPorts::Config::BaseDir . '/cache/html/PortsTreeCount';
-
-#
-# for ports caching
-#
-$FreshPorts::Config::CachingRoot            = $FreshPorts::Config::BaseDir . '/cache';
-
-#
-# tmp place for putting files needed by some special processing
-#
-$FreshPorts::Config::TMP       = $FreshPorts::Config::BaseDir . '/tmp';
-
-#
-# For fetching files from CVS
-#
-$FreshPorts::Config::CVS_Repository        = "https://www.freebsd.org/cgi/cvsweb.cgi";
-
-#
-# For fetching files from SVN
-#
-$FreshPorts::Config::SVN_Repository        = "https://svn.freebsd.org";
-
-#
-# various debugging settings
-#
-$FreshPorts::Config::Debug_FetchBeforeSavingPort = 0;
-
-#
-# for debugging....
-#
-#print "\$FreshPorts::Config::ScriptDir     '$FreshPorts::Config::ScriptDir'\n";
-
-# number of times to retry a failed fetch from cvsweb
-$FreshPorts::Config::Fetch_Retry_Limit = 100000000;
-
-# sleep this number of seconds between retries
-$FreshPorts::Config::Fetch_Sleep_Time  = 120;
-
-$FreshPorts::Config::Ports_Default_Directory = $FreshPorts::Config::DB_Root_Prefix_PORTS . '/head';
-
-$FreshPorts::Config::JailConfigurePlist           = '/make-generate-plist.sh';
-$FreshPorts::Config::JailCategoryDescrptionScript = '/make-category-comment.sh';
-$FreshPorts::Config::JailDescr                    = '/make-descr.sh';
-$FreshPorts::Config::JailDescrAndHomePage         = '/cat-descr.sh';
-$FreshPorts::Config::JailMasterSitesScript        = '/make-master-sites-all.sh';
-$FreshPorts::Config::JailPackageFlavors           = '/make-flavors-package-names.sh';
-$FreshPorts::Config::JailPkgMessage               = '/make-pkg-message-in.sh';
-$FreshPorts::Config::JailPortScript               = '/make-port.sh';
-$FreshPorts::Config::JailRealPath                 = '/realpath.sh';
-$FreshPorts::Config::JailShowConfigScript         = '/make-showconfig.sh';
-$FreshPorts::Config::JailName                     = 'freshports';
-
-# This is where we chroot.  It also contains scripts for that jail.
-$FreshPorts::Config::JailBaseDir                  = "/jails/$FreshPorts::Config::JailName";
+require FreshPorts::config_defaults;
 
 1;

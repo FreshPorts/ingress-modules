@@ -15,11 +15,41 @@ use FreshPorts::constants;
 
 require FreshPorts::config;
 
+#
+# Load the database passwords from FreshPorts/config_secrets.pm, found
+# through @INC like config.pm (it may be a symlink to the real file).  It
+# is loaded here, and only here, so code which needs config.pm but never
+# connects to the database does not need read access to the passwords.
+#
+# No config_secrets.pm: the passwords are whatever config.pm set, as they
+# were before this file existed.  Returns false, after logging why, if the
+# file exists but cannot be loaded (most often: this user may not read it).
+#
+my $SecretsLoaded = 0;
+
+sub LoadSecrets {
+    return 1 if $SecretsLoaded;
+
+    my ($Secrets) = grep { -e } map { "$_/FreshPorts/config_secrets.pm" } grep { !ref } @INC;
+
+    if (defined $Secrets) {
+        if (!eval { require FreshPorts::config_secrets; 1 }) {
+            FreshPorts::Utilities::ReportError('err', "could not load $Secrets: $@", 0);
+            return 0;
+        }
+    }
+
+    $SecretsLoaded = 1;
+    return 1;
+}
+
 sub GetDBHandle {
     my %opts = @_;
     
     my $user;
     my $password;
+
+    LoadSecrets() or return undef;
 
     # was anything passed in
     my $ConnectionType = delete($opts{$FreshPorts::Constants::DB_ConnectionType});
