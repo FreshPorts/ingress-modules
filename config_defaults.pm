@@ -164,6 +164,7 @@ $FreshPorts::Config::JailCategoryDescrptionScript //= '/make-category-comment.sh
 $FreshPorts::Config::JailDescr                    //= '/make-descr.sh';
 $FreshPorts::Config::JailDescrAndHomePage         //= '/cat-descr.sh';
 $FreshPorts::Config::JailMasterSitesScript        //= '/make-master-sites-all.sh';
+$FreshPorts::Config::JailOptionDependsScript      //= '/make-option-depends.sh';
 $FreshPorts::Config::JailPackageFlavors           //= '/make-flavors-package-names.sh';
 $FreshPorts::Config::JailPkgMessage               //= '/make-pkg-message-in.sh';
 $FreshPorts::Config::JailPortScript               //= '/make-port.sh';

@@ -17,6 +17,7 @@ require FreshPorts::element;
 require FreshPorts::utilities;
 require FreshPorts::committer_opt_in;
 require FreshPorts::port_dependencies;
+require FreshPorts::port_dependencies_options;
 require FreshPorts::branches;
 require FreshPorts::ports_generate_plist;
 require FreshPorts::package_flavors;
@@ -372,6 +373,7 @@ update ports
 
 	if ($FullSave) {
 		$this->update_depends($CommitBranch);
+		$this->update_option_depends();
 		$this->update_generate_plist($CommitBranch);
 		$this->update_package_flavors($CommitBranch);
 	}
@@ -1137,6 +1139,8 @@ sub _ExtractValuesFromMakefile {
 		
 		$this->{package_flavors}        = $package_flavors;
 
+		$this->{option_depends}         = $this->GetOptionDepends($REPODIR_CHROOT);
+
 		$result = $this->_Validate();
 
 	} else {
@@ -1500,6 +1504,69 @@ sub update_depends {
   $this->update_depends_helper( $CommitBranch, $this->{patch_depends},   'P' ); # patch
   $this->update_depends_helper( $CommitBranch, $this->{test_depends},    'T' ); # test
   $this->update_depends_helper( $CommitBranch, $this->{build_run_depends}, 'A' ); # build And run
+}
+
+#
+# Ask the jail what each of this port's options adds to its dependencies.
+#
+# Returns the output of the jail script, which is empty for a port without
+# options.  Returns undef when there is no answer, and then what we already
+# have for this port is left alone:
+#
+# - the script is not in the jail yet.  It must not be put there until the
+#   table port_dependencies_options exists.
+# - the script failed.  That is logged, but does not stop the refresh.
+#
+sub GetOptionDepends {
+  my $this           = shift;
+  my $REPODIR_CHROOT = shift;
+
+  my $script = $FreshPorts::Config::JailOptionDependsScript;
+
+  if (!defined($script) || !-x "$FreshPorts::Config::JailBaseDir$script") {
+    print "GetOptionDepends: no option dependencies script in the jail; skipping\n";
+    return undef;
+  }
+
+  my $TmpFile = FreshPorts::Utilities::TmpFileName("$this->{category}.$this->{name}.option-depends");
+  my $command = "/usr/local/bin/sudo /usr/sbin/jexec $FreshPorts::Config::JailName $script $REPODIR_CHROOT $this->{category}/$this->{name} 2>$TmpFile";
+
+  print "option_depends_command = $command\n";
+
+  my $output = `$command`;
+  my $result = $?;
+
+  my $errors = -s $TmpFile ? `cat $TmpFile` : '';
+  unlink($TmpFile);
+
+  if ($result != 0) {
+    FreshPorts::Utilities::ReportError('warning', "Could not get the option dependencies of $this->{category}/$this->{name} (result $result): $errors", 0);
+    return undef;
+  }
+
+  my @failed = $output =~ /^(\S+)\tfailed\t/mg;
+  if (@failed) {
+    FreshPorts::Utilities::ReportError('warning', "make failed for $this->{category}/$this->{name} with these options changed, one at a time: @failed: $errors", 0);
+  }
+
+  return $output;
+}
+
+#
+# Save what GetOptionDepends() found.  Returns the number of rows added and
+# the number deleted.
+#
+sub update_option_depends {
+  my $this = shift;
+
+  if (!defined($this->{option_depends})) {
+    print "update_option_depends: nothing known, leaving\n";
+    return (0, 0);
+  }
+
+  my $options = FreshPorts::PortDependenciesOptions->new( $this->{dbh} );
+
+  return $options->Save($this->{id}, $this->{option_depends});
 }
 
 sub depends_type_long {
