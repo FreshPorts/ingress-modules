@@ -46,9 +46,6 @@ $FreshPorts::Config::dbname                     //= 'freshports.org';
 # the first user we created...
 $FreshPorts::Config::user                       //= 'commits';
 
-# For the fp-listen daemon
-$FreshPorts::Config::user_listening             //= 'listening';
-
 # For readonly connections
 $FreshPorts::Config::user_readonly              //= 'reading';
 
@@ -119,6 +116,8 @@ $FreshPorts::Config::MovedFileFlag              //= $FreshPorts::Config::BaseDir
 $FreshPorts::Config::NewReposReadyForImport     //= $FreshPorts::Config::BaseDir . '/signals/new_repo_ready_for_import';
 $FreshPorts::Config::Offline                    //= $FreshPorts::Config::BaseDir . '/signals/OFFLINE';
 $FreshPorts::Config::RefreshFromIndexFlag       //= $FreshPorts::Config::BaseDir . '/signals/refresh_from_index';
+# same path as REFRESHSTALEDEPENDSFLAG in config_defaults.sh
+$FreshPorts::Config::RefreshStaleDependsFlag    //= $FreshPorts::Config::BaseDir . '/signals/refresh_stale_depends';
 $FreshPorts::Config::TestMasterPortFlag         //= $FreshPorts::Config::BaseDir . '/signals/test_master_port';
 $FreshPorts::Config::UpdatingFileFlag           //= $FreshPorts::Config::BaseDir . '/signals/refresh_updating';
 $FreshPorts::Config::VuXMLFileFlag              //= $FreshPorts::Config::BaseDir . '/signals/vuxml';

@@ -84,18 +84,16 @@ sub GetDBHandle {
     if ($ConnectionType eq $FreshPorts::Constants::DB_ConnectionType_Commits) {
         $user     = $FreshPorts::Config::user;
         $password = $FreshPorts::Config::password;
-    }
-
-    if ($ConnectionType eq $FreshPorts::Constants::DB_ConnectionType_ReadOnly) {
+    } elsif ($ConnectionType eq $FreshPorts::Constants::DB_ConnectionType_ReadOnly) {
         $user     = $FreshPorts::Config::user_readonly;
         $password = $FreshPorts::Config::password_readonly;
+    } else {
+        # There was once a Listener type, for fp-listen, but fp-listen is
+        # Python on the web host and logs in with fp-listen.ini; nothing used it.
+        FreshPorts::Utilities::ReportError('err', "unknown connection type '$ConnectionType'", 0);
+        return undef;
     }
 
-    if ($ConnectionType eq $FreshPorts::Constants::DB_ConnectionType_Listener) {
-        $user     = $FreshPorts::Config::user_listening;
-        $password = $FreshPorts::Config::password_listening;
-    }
-       
     my $dbh_pg = DBI->connect('DBI:Pg:dbname=' . $FreshPorts::Config::dbname . ';host=' . $FreshPorts::Config::host . ';sslcertmode=disable ;sslmode=' . $sslmode . ';client_encoding=UTF8', $user, $password);
     #
     # DBI->connect returns undef when it fails.  Return undef, so a caller's
