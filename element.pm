@@ -136,6 +136,63 @@ update element
 	return $this->{id};
 }
 
+sub reactivate_parents {
+	my $this = shift;
+
+	#
+	# Set every deleted ('D') directory above this element back to active ('A').
+	#
+	# Call this when a file is added or modified: the file exists, so every
+	# directory above it exists too.  Without this, a directory that was once
+	# marked deleted stays deleted after files are added to it again.  Under
+	# SVN that happened whenever a commit emptied a directory: the commit email
+	# listed the directory as deleted.  Example: devel/emscripten/files was
+	# marked deleted in 2019 and stayed so while it held files for years.
+	# updates-2026-12-09-reactivate-refilled-directories.ddl repaired the rows
+	# already affected.
+	#
+	# Port directories (rows in the ports table) are not changed here.  A
+	# port's status follows its Makefile (check_siblings trigger), and
+	# ports.status follows element.status, so a port is brought back by its
+	# Makefile, not by any other file.  The walk upwards still passes through
+	# a port directory, so directories above it are still reactivated.
+	#
+	# Returns the number of directories changed.
+	#
+
+	return 0 if !$this->{id};
+
+	my $sql = "
+WITH RECURSIVE up (id) AS (
+   SELECT parent_id
+     FROM element
+    WHERE id = \$1
+      AND parent_id IS NOT NULL
+   UNION
+   SELECT E.parent_id
+     FROM element E
+     JOIN up ON E.id = up.id
+    WHERE E.parent_id IS NOT NULL
+)
+UPDATE element
+   SET status = '$FreshPorts::Element::Active'
+ WHERE id IN (SELECT id FROM up)
+   AND status              = '$FreshPorts::Element::Deleted'
+   AND directory_file_flag = 'D'
+   AND NOT EXISTS (SELECT 1 FROM ports P WHERE P.element_id = element.id)";
+
+	my $sth = $this->{dbh}->prepare($sql);
+	my $rows = $sth->execute($this->{id});
+	if (!defined($rows)) {
+		FreshPorts::Utilities::ReportError('warning', "Could not execute SQL $sql with id $this->{id}", 1);
+		return 0;
+	}
+	$sth->finish();
+
+	# DBI returns '0E0' for zero rows: true, but numerically 0.
+	return $rows + 0;
+}
+
 
 sub FetchByID {
 	my $this = shift;

@@ -738,6 +738,17 @@ sub handle_file_end {
 	}
 
 	#
+	# The status correction above covers only this file.  If the file was
+	# added or modified, the directories above it exist too, so put any that
+	# are marked deleted back to active.  See reactivate_parents() in
+	# element.pm for how a directory ends up deleted while it holds files.
+	#
+	if ($FileAction eq $FreshPorts::Constants::ADD || $FileAction eq $FreshPorts::Constants::MODIFY) {
+		my $reactivated = $element->reactivate_parents();
+		print "reactivated $reactivated deleted parent directories\n" if $reactivated;
+	}
+
+	#
 	# the ElementRevision entry must always exist, regardless
 	# of what we are doing.  If we are deleting an item, it may
 	# have not yet been added.  This may be because of mail
