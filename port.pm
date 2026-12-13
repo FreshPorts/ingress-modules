@@ -932,6 +932,11 @@ sub _ExtractValuesFromMakefile {
                            print "success, we have\n'$pkgmessage'\n";
                          } else {
                            print "FAILUSER, we could not locate\n'$pkgmessage'\n";
+                           # make-pkg-message-in.sh says why on stderr, e.g. the distfile
+                           # could not be fetched - see FreshPorts/ingress-scripts#6
+                           if (-s $TmpFile) {
+                             print "make-pkg-message-in.sh said:\n" . `cat $TmpFile`;
+                           }
                          }
                       } else {
                          print "No, that is not a /work/ pkg-message. There is no pkg-message for this port at all\n";
