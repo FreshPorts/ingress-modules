@@ -46,6 +46,25 @@ sub _initialize {
 	my $this = shift;
 }
 
+#
+# Return each distinct port version which has, or had, this package name.
+#
+# A port's package name can change: devel/py-foo was py38-foo, then
+# py311-foo.  Both names are tried:
+#
+# - the name at the time of each commit.  Without this, a vuln filed under
+#   an old name found no commits at all.  Since 2018-09-05,
+#   commit_log_ports.pm sets port_name_revision to package name, '-',
+#   port_version.  Older rows hold something else there (e.g. nginx-0, a
+#   name and a PORTREVISION), so the = below does not match them.
+#
+# - the port's name today, for all of its commits.  A vuln which lists only
+#   phpmyfaq-php85 also applies to the commits made when the same port was
+#   called phpmyfaq.  On 2026-12-25, 2,419 marks on 187 vulns on the dvl
+#   database depended on this.
+#
+# See https://github.com/FreshPorts/freshports/issues/87
+#
 sub CommitsForThisPackage($) {
     my $this        = shift;
     my $PackageName = shift;
@@ -58,8 +77,22 @@ sub CommitsForThisPackage($) {
 
     # The package name comes from vuln.xml; pass it as a parameter, so a
     # name with a ' in it cannot break or change the query.
+    #
+    # The LIKE adds nothing to the = after it, except that PostgreSQL can
+    # use the index on port_name_revision for it.  _ and % are wildcards
+    # in LIKE, and _ is common in package names, so they are escaped.
+    my $NamePrefix = $PackageName;
+    $NamePrefix =~ s/([\\_%])/\\$1/g;
+    $NamePrefix .= '-%';
+
     $sql = "
-SELECT distinct CLP.port_id, CLP.port_version, CLP.port_revision, CLP.port_epoch
+SELECT CLP.port_id, CLP.port_version, CLP.port_revision, CLP.port_epoch, CLP.port_name_revision
+  FROM commit_log_ports CLP
+ WHERE CLP.port_name_revision LIKE ?
+   AND CLP.port_name_revision = ?::text || '-' || CLP.port_version
+   AND CLP.port_version <> ''
+UNION
+SELECT CLP.port_id, CLP.port_version, CLP.port_revision, CLP.port_epoch, CLP.port_name_revision
   FROM commit_log_ports CLP, ports P
  WHERE CLP.port_id       = P.id
    AND P.package_name    = ?
@@ -68,7 +101,7 @@ SELECT distinct CLP.port_id, CLP.port_version, CLP.port_revision, CLP.port_epoch
     print "sql is $sql with '$PackageName'\n";
 
     $sth = $dbh->prepare($sql);
-    $sth->execute($PackageName) ||
+    $sth->execute($NamePrefix, $PackageName, $PackageName) ||
            die "Could not execute SQL $sql ... maybe invalid?";
 
     while ($row = $sth->fetchrow_hashref()) {
@@ -155,7 +188,10 @@ sub MarkTheseCommits($) {
 		# for 1.6.  Mark it once.  ON CONFLICT below would skip the
 		# second insert's rows anyway, but only after a wasted query.
 		#
-		my $key = join("\0", map { defined($_) ? $_ : '' } @{$Commit}{qw(vid port_id port_version port_revision port_epoch)});
+		# port_name_revision is part of the key: a port can have had the
+		# same version under two package names, and a vuln can list both.
+		#
+		my $key = join("\0", map { defined($_) ? $_ : '' } @{$Commit}{qw(vid port_id port_version port_revision port_epoch port_name_revision)});
 		next if $this->{marked}{$key}++;
 
 		#
@@ -179,6 +215,13 @@ sub MarkTheseCommits($) {
 			$epoch_test = '= ?';
 			push @params, $Commit->{port_epoch};
 		}
+		# CommitsForThisPackage() returns one row per package name, so
+		# mark only the commits with the name in this row.
+		my $name_test = 'IS NULL';
+		if (defined($Commit->{port_name_revision})) {
+			$name_test = '= ?';
+			push @params, $Commit->{port_name_revision};
+		}
 
 		# ON CONFLICT: see MarkOneCommit().  A repeat mark is skipped
 		# rather than aborting the whole VuXML update.
@@ -192,6 +235,7 @@ SELECT commit_log_id,
    AND port_version  = ?
    AND port_revision $revision_test
    AND port_epoch    $epoch_test
+   AND port_name_revision $name_test
 ON CONFLICT ON CONSTRAINT commit_log_ports_vuxml_commit_port_vuxml_key DO NOTHING";
 
 #		print "sql is $sql\n";
@@ -403,6 +447,7 @@ sub ProcessEachRangeRecord() {
 				                           port_version  => $Commit->{'port_version'},
 				                           port_revision => $Commit->{'port_revision'},
 				                           port_epoch    => $Commit->{'port_epoch'},
+				                           port_name_revision => $Commit->{'port_name_revision'},
 				                         }
 				);
 
