@@ -113,6 +113,68 @@ SELECT CLP.port_id, CLP.port_version, CLP.port_revision, CLP.port_epoch, CLP.por
     return @Commits;
 }
 
+#
+# Active ports whose current version has no commit of its own, such as a
+# slave port which takes its version from its master.  There is no commit to
+# mark for these.
+#
+# Pass the column to look them up by, and its value:
+# ('P.package_name', 'nginx-lite') or ('P.id', 1234).
+#
+# The three = tests are those in PortsVulnerabilityCountAdjust(), so a port
+# is listed here exactly when that function can find no commit for it.
+#
+# See https://github.com/dlangille/freshports/issues/14
+#
+sub PortsWithoutCommitForVersion($;$) {
+	my $this   = shift;
+	my $Column = shift;
+	my $Value  = shift;
+
+	croak "PortsWithoutCommitForVersion(): unknown column $Column"
+	  unless ($Column eq 'P.id' || $Column eq 'P.package_name');
+
+	my $rows = $this->{dbh}->selectall_arrayref("
+SELECT P.id, P.package_name, P.version, P.revision, P.portepoch
+  FROM ports P
+  JOIN element E ON E.id = P.element_id
+ WHERE $Column = ?
+   AND E.status        = 'A'
+   AND P.version      <> ''
+   AND P.package_name <> ''
+   AND NOT EXISTS (SELECT 1
+                     FROM commit_log_ports CLP
+                    WHERE CLP.port_id       = P.id
+                      AND CLP.port_version  = P.version
+                      AND CLP.port_revision = P.revision
+                      AND CLP.port_epoch    = P.portepoch)", { Slice => {} }, $Value);
+
+	return @{$rows};
+}
+
+#
+# The ids of the vulns which affect this version of this package.
+#
+sub VulnsForVersion($;$;$;$) {
+	my $this         = shift;
+	my $Package      = shift;
+	my $PortVersion  = shift;
+	my $PortRevision = shift;
+	my $PortEpoch    = shift;
+
+	my $Version = $this->PackageVersion($PortVersion, $PortRevision, $PortEpoch);
+	my $ranges  = $this->{dbh}->selectall_arrayref('select * from vuxml_ranges_package(?)', { Slice => {} }, $Package);
+
+	# a vuln can have several ranges: stop at the first which matches
+	my %Vulns;
+	foreach my $range (@{$ranges}) {
+		next if ($Vulns{$range->{id}});
+		$Vulns{$range->{id}} = 1 if ($this->IsCommitAffected($Version, $range));
+	}
+
+	return keys %Vulns;
+}
+
 sub MarkOneCommit($) {
 	my $this        = shift;
 	my $VID         = shift;
@@ -381,6 +443,7 @@ sub ProcessEachRangeRecord() {
 
 	my @Commits         = undef;
 	my @AffectedCommits = ();
+	my @NoCommit        = ();
 	my %Ports;
 
 	# the vid comes from vuln.xml: quote it rather than paste it in
@@ -412,6 +475,7 @@ sub ProcessEachRangeRecord() {
 
 			print "We have a new package name: '$LastPackage'\n";
 			@Commits = $this->CommitsForThisPackage($LastPackage);
+			@NoCommit = $this->PortsWithoutCommitForVersion('P.package_name', $LastPackage);
 			@AffectedCommits = ();
 		} else {
 			print "processing another record for that package\n";
@@ -462,6 +526,17 @@ sub ProcessEachRangeRecord() {
 			else
 			{
 				print "not affected\n";
+			}
+		}
+
+		# These have no commit to mark, but still need to be recounted.
+		foreach my $port (@NoCommit) {
+			next if ($Ports{$port->{id}});
+
+			my $Version = $this->PackageVersion($port->{version}, $port->{revision}, $port->{portepoch});
+			if ($this->IsCommitAffected($Version, $range)) {
+				print "port_id $port->{id} is at $Version, which is affected but has no commit\n";
+				$Ports{$port->{id}} = $port->{id};
 			}
 		}
 	}

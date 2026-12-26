@@ -53,6 +53,7 @@ use strict;
 use Carp;
 use XML::Parser;
 use DBI;
+use FreshPorts::ports_vulnerable;
 
 use Digest::SHA qw(sha256_hex);
 
@@ -346,6 +347,7 @@ sub update_database
 
 	my $FullInsert  = 1;
 	my $MarkCommits = 0;
+	my @PortsToRecount;
 
 	if (defined $self->cancelled()) {
 		# we do not insert cancelled vuln
@@ -360,6 +362,9 @@ sub update_database
 	if ($self->{update_in_place} && !defined $self->cancelled()) {
 		# updates in place are awkward... it gets complex.
 		# let's just delete and then do a full insert
+
+		# the new version of this vuln may no longer affect all of these
+		@PortsToRecount = FreshPorts::PortsVulnerable->new( $self->{db_handle} )->PortsForVuln($self->vid());
 
 		my $vuxml = FreshPorts::vuxml->new( $self->{db_handle} );
 
@@ -376,6 +381,14 @@ sub update_database
 		$self->update_database_vuxml_affected  ($vuxml_id);
 		$self->update_database_vuxml_references($vuxml_id);
 		$self->{database_updated} = 1;
+
+		# The commits are not marked yet.  ProcessEachRangeRecord(), which
+		# process_vuxml.pl runs next, marks them and recounts the ports the
+		# vuln still affects.  This is for those it no longer affects.
+		my $PV = FreshPorts::PortsVulnerable->new( $self->{db_handle} );
+		foreach my $port_id (@PortsToRecount) {
+			$PV->AdjustVulnerabilityCountForPort($port_id);
+		}
 	}
 
 
