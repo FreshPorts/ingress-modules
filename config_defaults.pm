@@ -173,6 +173,9 @@ $FreshPorts::Config::JailRealPath                 //= '/realpath.sh';
 $FreshPorts::Config::JailShowConfigScript         //= '/make-showconfig.sh';
 $FreshPorts::Config::JailName                     //= 'freshports';
 
+# The Lua in the FreeBSD base system.  port.pm checks each pkg-message with it.
+$FreshPorts::Config::Flua                         //= '/usr/libexec/flua';
+
 # This is where we chroot.  It also contains scripts for that jail.
 $FreshPorts::Config::JailBaseDir                  //= "/jails/$FreshPorts::Config::JailName";
 

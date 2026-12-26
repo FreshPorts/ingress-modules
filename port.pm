@@ -41,6 +41,9 @@ use POSIX qw/strftime/;
 # for _GetFileContents(): decode port files as UTF-8, else ISO-8859-1
 use Encode ();
 
+# for _CheckPkgMessage(): run flua
+use IPC::Open3;
+
 # =================================
 
 sub _initialize {
@@ -906,6 +909,7 @@ sub _ExtractValuesFromMakefile {
 
 		# if it's defined, and it exists....
 		my $pkgmessage = '';
+		my $PkgMessageIsWhole = 1; # 0 when make-pkg-message-in.sh failed
 		if (looks_like_number($pkgmessagepath))
 		{
                   print "PKGMESSAGE file does not exist: '$pkgmessagepath' (result of make -V PKGMESSAGE)\n";
@@ -931,6 +935,7 @@ sub _ExtractValuesFromMakefile {
                          if ($result == 0) {
                            print "success, we have\n'$pkgmessage'\n";
                          } else {
+                           $PkgMessageIsWhole = 0;
                            print "FAILUSER, we could not locate\n'$pkgmessage'\n";
                            # make-pkg-message-in.sh says why on stderr, e.g. the distfile
                            # could not be fetched - see FreshPorts/ingress-scripts#6
@@ -945,6 +950,13 @@ sub _ExtractValuesFromMakefile {
 		} # pkgmessagepath is not a number
 
 		chomp($pkgmessage); # get rid of the trailing whitespace.
+
+		# A mistake here is reported, but does not stop the port being saved.
+		my $PkgMessageError = $PkgMessageIsWhole ? _CheckPkgMessage($pkgmessage, !$RealPKGMESSAGEPath) : '';
+		if ($PkgMessageError ne '') {
+			print "pkg-message error: $PkgMessageError\n";
+			FreshPorts::CommitterOptIn::RecordErrorDetails("$this->{category}/$this->{name}", "$PkgMessageError\n");
+		}
 
 		my $RealDistInfoFilePath = $this->_GetRealPath($distinfo_file);
 		# if it's defined, and it exists....
@@ -1208,6 +1220,128 @@ sub _Validate {
 }
 
 # =================================
+#
+# Check that pkg can use this pkg-message.  Returns what is wrong with it, or
+# '' if nothing is.  Not a method: it needs only the text, and whether that
+# text was generated: make-pkg-message-in.sh got it from the work directory.
+#
+# A pkg-message is either plain text or UCL.  UCL has [ as the first character
+# of the file; Mk/Scripts/create-manifest.sh in the ports tree decides it that
+# way.  It then replaces the first and last lines with [ and ] of its own, so
+# the same is done here: anything else on those two lines is lost.
+#
+# When the UCL is not valid, neither the ports tree nor pkg says so.  The
+# package is built, and its users never see the message.
+#
+# type: [install, upgrade] is valid, and is not reported.
+#
+# flua is the Lua in the FreeBSD base system, and comes with a UCL parser.
+# 32 is UCL_PARSER_DISABLE_MACRO: without it, a pkg-message containing
+# .include could read files on this host.
+#
+# See https://github.com/FreshPorts/freshports/issues/345
+#     https://github.com/FreshPorts/freshports/issues/480
+#
+my $PkgMessageLua = <<'LUA';
+local parser    = require('ucl').parser(32)
+local ok, err   = parser:parse_string(io.read('a'))
+if not ok then
+  print('The pkg-message is not valid UCL, so pkg will not show it: ' ..
+        tostring(err):gsub('^error while parsing <unknown>: ', ''):gsub('%s+', ' '))
+  return
+end
+
+local entries = parser:get_object()
+if type(entries) ~= 'table' or #entries == 0 then
+  print('The pkg-message starts with [ but has no entries in it.')
+  return
+end
+
+local types = { install = true, remove = true, upgrade = true }
+for i, entry in ipairs(entries) do
+  local message = type(entry) == 'table' and entry.message
+  if type(message) == 'table' or type(message) == 'userdata' then
+    print('Entry ' .. i .. ' of the pkg-message has more than one message; pkg uses only the first.')
+  elseif type(message) ~= 'string' then
+    print('Entry ' .. i .. ' of the pkg-message has no message, so pkg will not show it.')
+  elseif type(entry.type) == 'string' and not types[entry.type:lower()] then
+    print('Entry ' .. i .. " of the pkg-message has the type '" .. entry.type ..
+          "'. pkg knows only install, remove, and upgrade.")
+  end
+end
+LUA
+
+my $FluaFailed = 0;
+
+sub _CheckPkgMessage {
+	my $pkgmessage = shift;
+	my $generated  = shift;
+
+	if ($pkgmessage =~ /^\{/) {
+		return 'The pkg-message starts with { and not [, so pkg shows it as plain text, braces included.';
+	}
+	return '' if $pkgmessage !~ /^\[/;
+
+	my @lines = split(/\n/, $pkgmessage, -1);
+	my $first = shift @lines;
+	my $last  = pop(@lines) // '';
+	my $ucl = join("\n", '[', @lines, ']') . "\n";
+
+	# flua reads all of its input before it prints anything, so writing it
+	# all and then reading cannot deadlock.
+	local $SIG{PIPE} = 'IGNORE';
+	local $?;
+	my $result = '';
+	my $status = eval {
+		# without this, open3's error would put the whole script in the log
+		die "cannot run it\n" if !-x $FreshPorts::Config::Flua;
+
+		my $pid = open3(my $in, my $out, undef, $FreshPorts::Config::Flua, '-e', $PkgMessageLua);
+		binmode($in,  ':encoding(UTF-8)');
+		binmode($out, ':encoding(UTF-8)');
+		print $in $ucl;
+		close($in);
+		local $/;
+		$result = <$out> // '';
+		close($out);
+		waitpid($pid, 0);
+		$?;
+	};
+
+	#
+	# flua itself failed: that is our problem, not the port's.  Say so once,
+	# not for every port in the commit.
+	#
+	if (!defined($status) || $status != 0) {
+		my $why = defined($status) ? "status $status: $result" : $@;
+		print "could not check the pkg-message: $why\n";
+		if (!$FluaFailed) {
+			$FluaFailed = 1;
+			FreshPorts::Utilities::ReportError('warning', "could not check a pkg-message with $FreshPorts::Config::Flua: $why", 0);
+		}
+		return '';
+	}
+
+	$result =~ s/\s+$//;
+
+	# Tell the committer how to test it, with the same parser.  This command
+	# finds only invalid UCL, and reads the first and last lines, so it cannot
+	# find a mistake there.  It is in two lines, split inside the quotes, so
+	# that the wrapping at 72 columns does not break it.
+	if ($result =~ /not valid UCL/) {
+		if ($first !~ /^\[\s*$/ || $last !~ /^\s*\]?\s*$/) {
+			$result .= "\n\nThe first line must be only [ and the last only ] because the ports tree replaces both.";
+		}
+		$result .= "\n\nTo test it, run this in the port's directory. It prints true when the UCL is valid:\n\n";
+		$result .= "  make configure\n" if $generated;
+		$result .= "  make -V PKGMESSAGE | /usr/libexec/flua -e '\n";
+		$result .= "    print(require(\"ucl\").parser():parse_file(io.read()))'";
+		$result .= "\n\nThe line number is for the file which that make creates." if $generated;
+	}
+
+	return $result;
+}
+
 sub _GetDescrAndHomePage($) {
 	my $this = shift;
 	my $file = shift;
