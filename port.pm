@@ -17,6 +17,7 @@ require FreshPorts::element;
 require FreshPorts::utilities;
 require FreshPorts::committer_opt_in;
 require FreshPorts::port_dependencies;
+require FreshPorts::port_dependencies_arch;
 require FreshPorts::port_dependencies_options;
 require FreshPorts::branches;
 require FreshPorts::ports_generate_plist;
@@ -377,6 +378,7 @@ update ports
 	if ($FullSave) {
 		$this->update_depends($CommitBranch);
 		$this->update_option_depends();
+		$this->update_arch_depends();
 		$this->update_generate_plist($CommitBranch);
 		$this->update_package_flavors($CommitBranch);
 	}
@@ -1157,6 +1159,7 @@ sub _ExtractValuesFromMakefile {
 		$this->{package_flavors}        = $package_flavors;
 
 		$this->{option_depends}         = $this->GetOptionDepends($REPODIR_CHROOT);
+		$this->{arch_depends}           = $this->GetArchDepends($REPODIR_CHROOT);
 
 		$result = $this->_Validate();
 
@@ -1706,6 +1709,75 @@ sub update_option_depends {
   my $options = FreshPorts::PortDependenciesOptions->new( $this->{dbh} );
 
   return $options->Save($this->{id}, $this->{option_depends});
+}
+
+#
+# Ask the jail for this port's default dependencies on amd64 and on each of
+# the other architectures in $FreshPorts::Config::DependencyArches.
+#
+# Returns the output of the jail script.  Returns undef when there is no
+# answer, and then what we already have for this port is left alone:
+#
+# - no other architectures are wanted.
+# - the script is not in the jail yet.  It must not be put there until the
+#   table port_dependencies_arch exists.
+# - the script failed.  That is logged, but does not stop the refresh.
+#
+sub GetArchDepends {
+  my $this           = shift;
+  my $REPODIR_CHROOT = shift;
+
+  my $script = $FreshPorts::Config::JailArchDependsScript;
+  my @arches = @{$FreshPorts::Config::DependencyArches // []};
+
+  if (!@arches) {
+    return undef;
+  }
+
+  if (!defined($script) || !-x "$FreshPorts::Config::JailBaseDir$script") {
+    print "GetArchDepends: no arch dependencies script in the jail; skipping\n";
+    return undef;
+  }
+
+  my $TmpFile = FreshPorts::Utilities::TmpFileName("$this->{category}.$this->{name}.arch-depends");
+  my $command = "/usr/local/bin/sudo /usr/sbin/jexec $FreshPorts::Config::JailName $script $REPODIR_CHROOT $this->{category}/$this->{name} @arches 2>$TmpFile";
+
+  print "arch_depends_command = $command\n";
+
+  my $output = `$command`;
+  my $result = $?;
+
+  my $errors = -s $TmpFile ? `cat $TmpFile` : '';
+  unlink($TmpFile);
+
+  if ($result != 0) {
+    FreshPorts::Utilities::ReportError('warning', "Could not get the dependencies of $this->{category}/$this->{name} on @arches (result $result): $errors", 0);
+    return undef;
+  }
+
+  my @failed = $output =~ /^(\S+)\tfailed\t/mg;
+  if (@failed) {
+    FreshPorts::Utilities::ReportError('warning', "make failed for $this->{category}/$this->{name} on @failed: $errors", 0);
+  }
+
+  return $output;
+}
+
+#
+# Save what GetArchDepends() found.  Returns the number of rows added and
+# the number deleted.
+#
+sub update_arch_depends {
+  my $this = shift;
+
+  if (!defined($this->{arch_depends})) {
+    print "update_arch_depends: nothing known, leaving\n";
+    return (0, 0);
+  }
+
+  my $arches = FreshPorts::PortDependenciesArch->new( $this->{dbh} );
+
+  return $arches->Save($this->{id}, $this->{arch_depends});
 }
 
 sub depends_type_long {

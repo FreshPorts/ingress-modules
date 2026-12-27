@@ -40,12 +40,23 @@ sub new {
 }
 
 #
+# The one-letter code for a type of dependency, or undef.  e.g. R for RUN
+#
+# port_dependencies_arch.pm uses this, and Origins() too.
+#
+sub TypeCode {
+	my $type = shift;
+
+	return $TypeCodes{$type};
+}
+
+#
 # The ports named in a list of dependencies, as a hash of origins.
 #
 # e.g. py311-setuptools>0:devel/py-setuptools@py311 /usr/local/bin/git:devel/git:configure
 # gives devel/py-setuptools and devel/git
 #
-sub _Origins {
+sub Origins {
 	my $depends = shift;
 	my %origins;
 
@@ -95,7 +106,7 @@ sub Parse {
 		next if (!defined($depends) || !defined($TypeCodes{$type}));
 
 		my $code    = $TypeCodes{$type};
-		my $origins = _Origins($depends);
+		my $origins = Origins($depends);
 
 		if ($option eq '-') {
 			# the script prints the defaults before any option
