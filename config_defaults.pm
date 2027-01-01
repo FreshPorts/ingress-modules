@@ -116,6 +116,8 @@ $FreshPorts::Config::MovedFileFlag              //= $FreshPorts::Config::BaseDir
 $FreshPorts::Config::NewReposReadyForImport     //= $FreshPorts::Config::BaseDir . '/signals/new_repo_ready_for_import';
 $FreshPorts::Config::Offline                    //= $FreshPorts::Config::BaseDir . '/signals/OFFLINE';
 $FreshPorts::Config::RefreshFromIndexFlag       //= $FreshPorts::Config::BaseDir . '/signals/refresh_from_index';
+# same path as PORTSCOUTUPSTREAMFLAG in config_defaults.sh
+$FreshPorts::Config::PortscoutUpstreamFlag      //= $FreshPorts::Config::BaseDir . '/signals/portscout_upstream';
 # same path as RECHECKARCHDEPENDSFLAG in config_defaults.sh
 $FreshPorts::Config::RecheckArchDependsFlag     //= $FreshPorts::Config::BaseDir . '/signals/recheck_arch_depends';
 # same path as REFRESHGENERATEDPKGMESSAGESFLAG in config_defaults.sh
